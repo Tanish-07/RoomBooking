@@ -1,0 +1,211 @@
+<div>
+  <main class="booking-shell">
+    <header class="hero">
+      <h1>Booking</h1>
+    </header>
+
+    <section class="date-strip" aria-label="Date selection">
+      <div class="calendar-wrapper">
+        <button
+          type="button"
+          class="calendar-button"
+          aria-label="Open calendar"
+          (click)="toggleCalendar()"
+        >
+          <span class="calendar-icon">📅</span>
+        </button>
+
+        <div class="calendar-popover" *ngIf="calendarOpen">
+          <div class="calendar-header">
+            <button
+              type="button"
+              class="calendar-nav"
+              aria-label="Previous month"
+              (click)="previousMonth()"
+            >
+              ‹
+            </button>
+            <div>
+              <p class="calendar-title">{{ calendarMonthLabel }}</p>
+              <p class="calendar-subtitle">Pick a date</p>
+            </div>
+            <button
+              type="button"
+              class="calendar-nav"
+              aria-label="Next month"
+              (click)="nextMonth()"
+            >
+              ›
+            </button>
+          </div>
+
+          <div class="calendar-weekdays">
+            <span>Mo</span>
+            <span>Tu</span>
+            <span>We</span>
+            <span>Th</span>
+            <span>Fr</span>
+            <span>Sa</span>
+            <span>Su</span>
+          </div>
+
+          <div class="calendar-grid">
+            <button
+              *ngFor="let day of calendarGrid"
+              type="button"
+              class="calendar-day"
+              [class.outside]="!day?.inMonth"
+              [class.today]="day?.isToday"
+              [class.selected]="day?.value === selectedDate"
+              [disabled]="!day?.inMonth"
+              (click)="day && selectCalendarDay(day)"
+            >
+              {{ day?.label ?? '' }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <button
+        *ngFor="let date of dateOptions"
+        type="button"
+        class="date-chip"
+        [class.active]="selectedDate === date.value"
+        (click)="onDateChange(date.value)"
+      >
+        <span class="date-month">{{ date.month }}</span>
+        <span class="date-number">{{ date.dayNumber }}</span>
+        <span class="date-day">{{ date.dayName }}</span>
+      </button>
+    </section>
+
+    <section class="room-section">
+      <h2>Select Room</h2>
+      <div class="room-pills" role="list" aria-label="Room selection">
+        <button
+          *ngFor="let room of rooms"
+          type="button"
+          class="room-pill"
+          [class.active]="selectedRoom === room"
+          (click)="onRoomChange(room)"
+        >
+          {{ room }}
+        </button>
+      </div>
+    </section>
+
+    <section class="booking-stage">
+      <h2>Choose an available time slots</h2>
+
+      <div class="time-panels">
+        <article class="time-panel">
+          <header>
+            <div class="period-tabs" role="tablist" aria-label="Start time period selection">
+              <button
+                *ngFor="let period of periods"
+                type="button"
+                class="period-tab"
+                [class.active]="selectedStartPeriod === period"
+                (click)="onPeriodChange(period)"
+              >
+                {{ period }}
+              </button>
+            </div>
+            <h3>Choose Start Time</h3>
+          </header>
+
+          <div class="slot-grid">
+            <button
+              *ngFor="let slot of startTimeSlots"
+              type="button"
+              class="slot"
+              [class.booked]="isSlotBooked(slot.value)"
+              [class.active]="isStartSelected(slot.value)"
+              [disabled]="isSlotBooked(slot.value)"
+              (click)="selectStartTime(slot.value)"
+            >
+              <span class="slot-dot" [class.visible]="isSlotBooked(slot.value)"></span>
+              <span>{{ slot.label }}</span>
+            </button>
+          </div>
+        </article>
+
+        <article class="time-panel">
+          <header>
+            <div class="period-tabs" role="tablist" aria-label="End time period selection">
+              <button
+                *ngFor="let period of periods"
+                type="button"
+                class="period-tab"
+                [class.active]="selectedEndPeriod === period"
+                (click)="onEndPeriodChange(period)"
+              >
+                {{ period }}
+              </button>
+            </div>
+            <h3>Choose End Time</h3>
+          </header>
+
+          <div class="slot-grid">
+            <button
+              *ngFor="let slot of endTimeSlots"
+              type="button"
+              class="slot"
+              [class.booked]="isSlotBooked(slot.value)"
+              [class.active]="isEndSelected(slot.value)"
+              [disabled]="!canSelectEndTime(slot.value)"
+              (click)="selectEndTime(slot.value)"
+            >
+              <span class="slot-dot" [class.visible]="isSlotBooked(slot.value)"></span>
+              <span>{{ slot.label }}</span>
+            </button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="details-card">
+      <div class="form-grid">
+        <label>
+          <input [(ngModel)]="name" name="name" type="text" placeholder="Name" />
+        </label>
+
+        <label>
+          <input [(ngModel)]="email" name="email" type="email" placeholder="Email" />
+        </label>
+      </div>
+
+      <label class="message-field">
+        <textarea [(ngModel)]="message" name="message" rows="5" placeholder="Message"></textarea>
+      </label>
+
+      <p class="status-line booking-status">{{ bookingStatus }}</p>
+
+      <button type="button" class="book-button" (click)="openOtpDialog()">Book</button>
+    </section>
+  </main>
+
+  <section class="otp-backdrop" *ngIf="otpDialogOpen" aria-live="polite">
+    <div class="otp-dialog" role="dialog" aria-modal="true" aria-label="Enter OTP">
+      <p class="otp-kicker">One-time password</p>
+      <h2>Enter the OTP sent to {{ otpDestination }}</h2>
+      <p class="otp-message">{{ otpMessage }}</p>
+
+      <label class="otp-field">
+        <span>OTP</span>
+        <input
+          [(ngModel)]="otpInput"
+          name="otpInput"
+          type="text"
+          maxlength="6"
+          placeholder="000000"
+        />
+      </label>
+
+      <div class="otp-actions">
+        <button type="button" class="secondary-button" (click)="closeOtpDialog()">Cancel</button>
+        <button type="button" class="primary-button" (click)="confirmOtp()">Confirm</button>
+      </div>
+    </div>
+  </section>
+</div>
