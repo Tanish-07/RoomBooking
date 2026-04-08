@@ -559,23 +559,39 @@
 }
 
 @media (max-width: 900px) {
-	.date-strip,
 	.time-panels,
 	.form-grid {
 		grid-template-columns: 1fr;
 	}
 
 	.date-strip {
-		grid-template-columns: 1fr;
+		display: flex;
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		align-items: stretch;
+		gap: 8px;
+		padding-bottom: 12px;
+		-webkit-overflow-scrolling: touch;
 	}
 
 	.calendar-wrapper {
-		max-width: 180px;
+		flex: 0 0 118px;
+		max-width: 118px;
 	}
 
-	.slot-grid {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+	.calendar-popover {
+		position: fixed;
+		top: 132px;
+		left: 50%;
+		transform: translateX(-50%);
+		width: min(340px, 92vw);
+		z-index: 30;
 	}
+
+	.date-chip {
+		flex: 0 0 84px;
+	}
+
 }
 
 @media (max-width: 560px) {
@@ -595,7 +611,14 @@
 	}
 
 	.slot-grid {
-		grid-template-columns: 1fr;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 8px;
+	}
+
+	.slot {
+		min-height: 40px;
+		padding: 8px 6px;
+		font-size: 0.85rem;
 	}
 
 	.otp-actions {
