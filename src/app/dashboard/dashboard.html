@@ -187,12 +187,9 @@
 
   <section class="otp-backdrop" *ngIf="otpDialogOpen" aria-live="polite">
     <div class="otp-dialog" role="dialog" aria-modal="true" aria-label="Enter OTP">
-      <p class="otp-kicker">One-time password</p>
-      <h2>Enter the OTP sent to {{ otpDestination }}</h2>
-      <p class="otp-message">{{ otpMessage }}</p>
+      <h2>Enter the OTP sent to Email</h2>
 
       <label class="otp-field">
-        <span>OTP</span>
         <input
           [(ngModel)]="otpInput"
           name="otpInput"
