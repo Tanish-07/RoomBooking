@@ -117,15 +117,6 @@ export class Dashboard {
     return this.buildCalendarGrid(this.calendarAnchorDate);
   }
 
-  protected get bookedSlots(): string[] {
-    return [];
-  }
-
-  protected get selectedDateLabel(): string {
-    const match = this.dateOptions.find((date) => date.value === this.selectedDate);
-    return match ? `${match.dayName}, ${match.month} ${match.dayNumber}` : '';
-  }
-
   protected get startTimeSlots(): TimeSlot[] {
     return this.getTimeSlotsForPeriod(this.selectedStartPeriod);
   }
@@ -158,10 +149,6 @@ export class Dashboard {
     if (this.calendarOpen) {
       this.syncCalendarAnchor(this.selectedDate);
     }
-  }
-
-  protected closeCalendar(): void {
-    this.calendarOpen = false;
   }
 
   protected previousMonth(): void {
@@ -214,7 +201,7 @@ export class Dashboard {
   }
 
   protected isSlotBooked(time: string): boolean {
-    return this.bookedSlots.includes(time);
+    return false;
   }
 
   protected canSelectEndTime(time: string): boolean {
@@ -243,7 +230,6 @@ export class Dashboard {
     this.otpDestination = this.email;
     this.otpMessage = `OTP generated for ${this.email}. Enter the 6-digit code to confirm your booking.`;
     this.otpDialogOpen = true;
-    this.bookingStatus = 'OTP sent. Check the dialog to confirm your email address.';
   }
 
   protected confirmOtp(): void {
@@ -258,7 +244,6 @@ export class Dashboard {
     }
 
     this.otpDialogOpen = false;
-    this.bookingStatus = `Booking confirmed for ${this.selectedRoom} on ${this.selectedDateLabel} from ${this.selectedStartTime} to ${this.selectedEndTime}.`;
     this.otpInput = '';
     this.generatedOtp = '';
     this.otpMessage = '';
@@ -277,22 +262,14 @@ export class Dashboard {
   }
 
   private validateBookingForm(): boolean {
-    if (!this.selectedDate || !this.selectedStartTime || !this.selectedEndTime) {
-      this.bookingStatus = 'Select a date, start time, and end time before booking.';
-      return false;
-    }
-
-    if (!this.name.trim() || !this.email.trim()) {
-      this.bookingStatus = 'Enter your name and email before booking.';
-      return false;
-    }
-
-    if (this.toMinutes(this.selectedEndTime) <= this.toMinutes(this.selectedStartTime)) {
-      this.bookingStatus = 'The end time must be later than the start time.';
-      return false;
-    }
-
-    return true;
+    return Boolean(
+      this.selectedDate &&
+        this.selectedStartTime &&
+        this.selectedEndTime &&
+        this.name.trim() &&
+        this.email.trim() &&
+        this.toMinutes(this.selectedEndTime) > this.toMinutes(this.selectedStartTime),
+    );
   }
 
   private resetTimeSelection(): void {
