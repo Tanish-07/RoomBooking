@@ -1,9 +1,10 @@
 import { CommonModule } from '@angular/common';
-import { Component } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { firstValueFrom, timeout } from 'rxjs';
 
 type BookingPeriod = 'Morning' | 'Afternoon' | 'Evening';
-
 type RoomName = 'Bunker' | 'Deck' | 'Armory' | 'Vault' | 'Reception' | 'War Room' | 'Garage';
 
 interface DateChip {
@@ -32,13 +33,22 @@ interface PeriodTimerange {
   endHour: number;
 }
 
+interface BookingRecord {
+  Booking_Venue?: string;
+  Booking_Venue_id?: string;
+  Booking_BookingDate?: string;
+  Booking_TimeSlots?: string | { Start_Time?: string; End_Time?: string };
+  Booking_TimeSlots_Start_Time?: string;
+  Booking_TimeSlots_End_Time?: string;
+}
+
 @Component({
   selector: 'app-dashboard',
   imports: [CommonModule, FormsModule],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.css',
 })
-export class Dashboard {
+export class Dashboard implements OnInit {
   protected readonly rooms: RoomName[] = [
     'Bunker',
     'Deck',
@@ -84,7 +94,7 @@ export class Dashboard {
   protected calendarOpen = false;
   protected calendarAnchorDate = new Date();
 
-  protected selectedRoom: RoomName = 'Deck';
+  protected selectedRoom: RoomName | '' = '';
   protected selectedDate = this.dateOptions[0].value;
   protected selectedStartPeriod: BookingPeriod = 'Morning';
   protected selectedEndPeriod: BookingPeriod = 'Afternoon';
@@ -93,19 +103,31 @@ export class Dashboard {
   protected name = '';
   protected email = '';
   protected message = '';
-  protected bookingStatus = '';
-  protected otpDialogOpen = false;
-  protected otpInput = '';
-  protected generatedOtp = '';
-  protected otpDestination = '';
-  protected otpMessage = '';
+  protected otpAlertMessage = '';
+  protected otpAlertType: 'success' | 'error' | 'info' = 'info';
+  protected loadingUpcoming = false;
+  protected isSendingOtp = false;
+  protected isCreatingBooking = false;
 
+  private readonly generateOtpUrl =
+    'https://ebnro45a9h.execute-api.ap-south-1.amazonaws.com/v2/generate&SendOTP';
+  private readonly upcomingBookingUrl =
+    'https://fkcbsxxja7.execute-api.ap-south-1.amazonaws.com/alpha/get-upcoming_Booking-select';
+
+  private readonly bookedSlots = new Set<string>();
+  private upcomingBookings: BookingRecord[] = [];
   protected readonly periodRanges: PeriodTimerange[] = [
     { period: 'Morning', startHour: 8, endHour: 12 },
     { period: 'Afternoon', startHour: 12, endHour: 17 },
     { period: 'Evening', startHour: 17, endHour: 20 },
   ];
 
+  constructor(private readonly http: HttpClient) {}
+
+  public ngOnInit(): void {
+    void this.loadUpcomingBookings();
+  }
+//Calend code start hua 
   protected get calendarMonthLabel(): string {
     return this.calendarAnchorDate.toLocaleDateString('en-US', {
       month: 'long',
@@ -117,10 +139,11 @@ export class Dashboard {
     return this.buildCalendarGrid(this.calendarAnchorDate);
   }
 
+  //set start time
   protected get startTimeSlots(): TimeSlot[] {
     return this.getTimeSlotsForPeriod(this.selectedStartPeriod);
   }
-
+  //set end time
   protected get endTimeSlots(): TimeSlot[] {
     const endPeriodSlots = this.getTimeSlotsForPeriod(this.selectedEndPeriod);
     const startMinutes = this.selectedStartTime ? this.toMinutes(this.selectedStartTime) : -1;
@@ -136,12 +159,14 @@ export class Dashboard {
   protected onRoomChange(room: RoomName): void {
     this.selectedRoom = room;
     this.resetTimeSelection();
+    this.applyBookedSlotsForSelection();
   }
 
   protected onDateChange(date: string): void {
     this.selectedDate = date;
     this.resetTimeSelection();
     this.syncCalendarAnchor(date);
+    this.applyBookedSlotsForSelection();
   }
 
   protected toggleCalendar(): void {
@@ -201,7 +226,7 @@ export class Dashboard {
   }
 
   protected isSlotBooked(time: string): boolean {
-    return false;
+    return this.bookedSlots.has(time);
   }
 
   protected canSelectEndTime(time: string): boolean {
@@ -220,49 +245,44 @@ export class Dashboard {
     return this.selectedEndTime === time;
   }
 
-  protected openOtpDialog(): void {
+  protected async openOtpDialog(): Promise<void> {
     if (!this.validateBookingForm()) {
+      this.otpAlertType = 'error';
+      this.otpAlertMessage = 'Fill all fields and select a valid time range.';
       return;
     }
 
-    this.generatedOtp = this.createOtp();
-    this.otpInput = '';
-    this.otpDestination = this.email;
-    this.otpMessage = `OTP generated for ${this.email}. Enter the 6-digit code to confirm your booking.`;
-    this.otpDialogOpen = true;
-  }
+    this.isSendingOtp = true;
+    this.otpAlertMessage = '';
 
-  protected confirmOtp(): void {
-    if (!this.otpInput.trim()) {
-      this.otpMessage = 'Enter the OTP before confirming.';
-      return;
-    }
-
-    if (this.otpInput.trim() !== this.generatedOtp) {
-      this.otpMessage = 'Incorrect OTP. Please try again.';
-      return;
-    }
-
-    this.otpDialogOpen = false;
-    this.otpInput = '';
-    this.generatedOtp = '';
-    this.otpMessage = '';
-    this.selectedStartTime = '';
-    this.selectedEndTime = '';
-    this.name = '';
-    this.email = '';
-    this.message = '';
-  }
-
-  protected closeOtpDialog(): void {
-    this.otpDialogOpen = false;
-    this.otpInput = '';
-    this.generatedOtp = '';
-    this.otpMessage = '';
+    void firstValueFrom(
+      this.http
+        .post(
+          this.generateOtpUrl,
+          {
+            email: this.email.trim(),
+          },
+          { responseType: 'text' },
+        )
+        .pipe(timeout(12000)),
+    )
+      .then(() => {
+        this.otpAlertType = 'success';
+        this.otpAlertMessage = `OTP sent successfully to ${this.email.trim()}.`;
+        this.showOtpSuccessAlert(this.otpAlertMessage);
+      })
+      .catch(() => {
+        this.otpAlertType = 'error';
+        this.otpAlertMessage = 'OTP request is delayed or failed. Please try again.';
+      })
+      .finally(() => {
+        this.isSendingOtp = false;
+      });
   }
 
   private validateBookingForm(): boolean {
     return Boolean(
+      this.selectedRoom &&
       this.selectedDate &&
         this.selectedStartTime &&
         this.selectedEndTime &&
@@ -270,6 +290,12 @@ export class Dashboard {
         this.email.trim() &&
         this.toMinutes(this.selectedEndTime) > this.toMinutes(this.selectedStartTime),
     );
+  }
+
+  private showOtpSuccessAlert(message: string): void {
+    if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+      window.alert(message);
+    }
   }
 
   private resetTimeSelection(): void {
@@ -285,17 +311,173 @@ export class Dashboard {
 
     return this.timeSlots.filter((slot) => {
       const slotHour = this.toMinutes(slot.value) / 60;
-      return slotHour >= range.startHour && slotHour < range.endHour && !this.isSlotBooked(slot.value);
+      return slotHour >= range.startHour && slotHour < range.endHour;
     });
-  }
-
-  private createOtp(): string {
-    return Math.floor(100000 + Math.random() * 900000).toString();
   }
 
   private toMinutes(value: string): number {
     const [hours, minutes] = value.split(':').map(Number);
     return hours * 60 + minutes;
+  }
+
+  private async loadUpcomingBookings(): Promise<void> {
+    this.loadingUpcoming = true;
+
+    try {
+      const response = await firstValueFrom(this.http.get<unknown>(this.upcomingBookingUrl));
+      this.upcomingBookings = this.extractRecords(response);
+      this.applyBookedSlotsForSelection();
+    } catch {
+      this.upcomingBookings = [];
+      this.bookedSlots.clear();
+      this.otpAlertType = 'error';
+      this.otpAlertMessage =
+        'Could not load upcoming bookings. Booked slot indicators may be incomplete.';
+    } finally {
+      this.loadingUpcoming = false;
+    }
+  }
+
+  private applyBookedSlotsForSelection(): void {
+    this.bookedSlots.clear();
+
+    const selectedVenue = this.normalizeVenue(this.selectedRoom);
+    const selectedDate = this.toApiDate(this.selectedDate);
+
+    for (const record of this.upcomingBookings) {
+      const venue = this.normalizeVenue(record.Booking_Venue ?? '');
+      const bookingDate = this.normalizeApiDate(record.Booking_BookingDate ?? '');
+
+      if (venue !== selectedVenue || bookingDate !== selectedDate) {
+        continue;
+      }
+
+      const timeslots = this.extractTimeSlots(record);
+      this.markBookedRange(timeslots.start, timeslots.end);
+    }
+  }
+
+  private extractRecords(response: unknown): BookingRecord[] {
+    if (Array.isArray(response)) {
+      return response as BookingRecord[];
+    }
+
+    if (!response || typeof response !== 'object') {
+      return [];
+    }
+
+    const payload = response as Record<string, unknown>;
+    const body = payload['body'];
+
+    if (Array.isArray(payload['data'])) {
+      return payload['data'] as BookingRecord[];
+    }
+
+    if (Array.isArray(payload['items'])) {
+      return payload['items'] as BookingRecord[];
+    }
+
+    if (Array.isArray(payload['records'])) {
+      return payload['records'] as BookingRecord[];
+    }
+
+    if (Array.isArray(payload['meta'])) {
+      return payload['meta'] as BookingRecord[];
+    }
+
+    if (typeof body === 'string') {
+      try {
+        const parsed = JSON.parse(body) as unknown;
+        if (Array.isArray(parsed)) {
+          return parsed as BookingRecord[];
+        }
+      } catch {
+        return [];
+      }
+    }
+
+    return [];
+  }
+
+  private markBookedRange(startTime: string, endTime: string): void {
+    const start = this.toMinutesSafe(startTime);
+    const end = this.toMinutesSafe(endTime);
+
+    if (start === null || end === null || end <= start) {
+      return;
+    }
+
+    for (let minute = start; minute < end; minute += 30) {
+      this.bookedSlots.add(this.minutesToTime(minute));
+    }
+  }
+
+  private extractTimeSlots(record: BookingRecord): { start: string; end: string } {
+    const directStart = record.Booking_TimeSlots_Start_Time ?? '';
+    const directEnd = record.Booking_TimeSlots_End_Time ?? '';
+
+    if (directStart && directEnd) {
+      return { start: directStart, end: directEnd };
+    }
+
+    const timeSlots = record.Booking_TimeSlots;
+
+    if (typeof timeSlots === 'string') {
+      try {
+        const parsed = JSON.parse(timeSlots) as { Start_Time?: string; End_Time?: string };
+        return {
+          start: parsed.Start_Time ?? '',
+          end: parsed.End_Time ?? '',
+        };
+      } catch {
+        return { start: '', end: '' };
+      }
+    }
+
+    if (timeSlots && typeof timeSlots === 'object') {
+      return {
+        start: timeSlots.Start_Time ?? '',
+        end: timeSlots.End_Time ?? '',
+      };
+    }
+
+    return { start: '', end: '' };
+  }
+
+  private toMinutesSafe(value: string): number | null {
+    const parts = value.split(':').map(Number);
+
+    if (parts.length !== 2 || Number.isNaN(parts[0]) || Number.isNaN(parts[1])) {
+      return null;
+    }
+
+    return parts[0] * 60 + parts[1];
+  }
+
+  private minutesToTime(value: number): string {
+    const hours = `${Math.floor(value / 60)}`.padStart(2, '0');
+    const minutes = `${value % 60}`.padStart(2, '0');
+    return `${hours}:${minutes}`;
+  }
+
+  private normalizeVenue(value: string): string {
+    return value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  }
+
+  private normalizeApiDate(value: string): string {
+    const compact = value.trim();
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(compact)) {
+      const [year, month, day] = compact.split('-');
+      return `${day}/${month}/${year}`;
+    }
+
+    return compact;
+  }
+
+  private toApiDate(value: string): string {
+    const [year, month, day] = value.split('-');
+    return `${day}/${month}/${year}`;
   }
 
   private buildDateOptions(): DateChip[] {
